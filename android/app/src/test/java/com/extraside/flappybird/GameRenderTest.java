@@ -153,17 +153,34 @@ public class GameRenderTest {
         assertEquals(Game.AD_LIMIT, ads.shown);
         assertEquals(coins + Game.AD_LIMIT * Game.AD_REWARD, g.progress.coins);
         assertEquals(0, g.adsLeft(Game.now()));
-        // -- ...шостий -- «повертайся пізніше», під кнопкою таймер до наступного
+        // -- ...шостий -- «повертайся пізніше», під кнопкою таймер паузи (30 хв)
         tap(g.adBtn);
         steps(20);
         assertEquals(Game.AD_LIMIT, ads.shown);
         assertEquals("ad_limit", g.adNote);
+        long wait = g.adWait(Game.now());
+        assertTrue("пауза " + wait, wait > Game.AD_COOLDOWN - 5 && wait <= Game.AD_COOLDOWN);
         shot("01c_menu_ad_limit");
-        // -- перегляди збережено (після перезапуску ліміт той самий), а через добу перший звільняється
+        // -- перегляди збережено (після перезапуску пауза та сама)
         File save = new File(RuntimeEnvironment.getApplication().getFilesDir(), "save.json");
         assertEquals(g.progress.adViews, Store.loadProgress(save).adViews);
-        g.progress.adViews.set(0, Game.now() - Game.AD_WINDOW);
-        assertEquals(1, g.adsLeft(Game.now()));
+        // -- за хвилину до кінця паузи -- ще не можна, таймер 01:00; пауза минула -- знову всі 5
+        long now = Game.now();
+        for (int i = 0; i < g.progress.adViews.size(); i++) {
+            g.progress.adViews.set(i, now - Game.AD_COOLDOWN + 60);
+        }
+        assertEquals(0, g.adsLeft(now));
+        assertEquals("01:00", g.clock(g.adWait(now)));
+        for (int i = 0; i < g.progress.adViews.size(); i++) {
+            g.progress.adViews.set(i, now - Game.AD_COOLDOWN);
+        }
+        assertEquals(Game.AD_LIMIT, g.adsLeft(now));
+        // -- неповна серія: рахується, поки від останнього перегляду не минуло 30 хв
+        g.progress.adViews.clear();
+        g.progress.adViews.add(now - Game.AD_COOLDOWN);
+        g.progress.adViews.add(now - 10);
+        assertEquals(Game.AD_LIMIT - 2, g.adsLeft(now));
+        assertEquals("1:05:09", g.clock(3909));
         g.progress.adViews.clear();
 
         tap(g.settingsBtn);

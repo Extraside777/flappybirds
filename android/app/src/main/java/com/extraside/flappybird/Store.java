@@ -79,7 +79,7 @@ final class Store {
         String pipe = "classic";                    // -- скін труб
         List<String> ownedPipes = list("classic");
         TrailConfig customTrail = new TrailConfig();
-        List<Long> adViews = new ArrayList<>();     // -- коли дивились рекламу за монети (сек від 1970), лише за добу
+        List<Long> adViews = new ArrayList<>();     // -- коли дивились рекламу за монети (сек від 1970), поточна серія
     }
 
     private static List<String> list(String first) {

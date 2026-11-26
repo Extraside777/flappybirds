@@ -51,7 +51,7 @@ export function loadProgress() {
         custom_trail: {
             c1: count(ct, 'c1', 9), c2: count(ct, 'c2', 6), style: str(ct, 'style', 'glow'), width: unit(ct, 'width', 0.5),
         },
-        ad_views: numbers(o, 'ad_views'),      // -- коли дивились рекламу за монети (сек від 1970), лише за добу
+        ad_views: numbers(o, 'ad_views'),      // -- коли дивились рекламу за монети (сек від 1970), поточна серія
     };
 }
 

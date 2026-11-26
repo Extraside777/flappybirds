@@ -171,12 +171,13 @@ EDIT_BACK_RECT.midtop = (WIDTH // 2, EDIT_PANEL.bottom + 6)
 # -- лічильник монет у меню
 COINS_CHIP = pygame.Rect(10, 12, 128, 46)
 
-# -- монети за рекламу: кнопка під лічильником монет. AD_LIMIT переглядів за AD_WINDOW, кожен перегляд
-# -- «звільняється» через добу після себе. На ПК реклами Google нема (AdMob -- лише для телефонів), тому тут
-# -- кнопка дає монети одразу; на Android -- коли гравець додивився ролик (android/.../AdMob.java)
+# -- монети за рекламу: кнопка під лічильником монет. AD_LIMIT переглядів поспіль, потім пауза AD_COOLDOWN --
+# -- і знову AD_LIMIT (лічильник обнуляється, коли від останнього перегляду минуло AD_COOLDOWN). На ПК реклами
+# -- Google нема (AdMob -- лише для телефонів), тому тут кнопка дає монети одразу; на Android -- коли гравець
+# -- додивився ролик (android/.../AdMob.java)
 AD_REWARD = 5
 AD_LIMIT = 5
-AD_WINDOW = 24 * 3600      # -- сек
+AD_COOLDOWN = 30 * 60      # -- сек
 AD_BTN = pygame.Rect(10, 64, 128, 50)
 AD_PIP = 10                # -- під кнопкою -- AD_LIMIT квадратиків: золоті -- скільки переглядів ще можна
 AD_PIP_GAP = 10
@@ -787,17 +788,18 @@ def draw_menu_counters():
 # -- монети за рекламу
 def ad_views(now):
     """
-    коли дивились рекламу за останню добу (старші перегляди вже не рахуються).
+    перегляди поточної серії: серія скінчилась, коли від останнього перегляду минуло AD_COOLDOWN.
     Якщо годинник перевели назад, перегляд з «майбутнього» рахується, ніби був щойно
     """
-    return [min(t, now) for t in progress["ad_views"] if now - t < AD_WINDOW]
+    views = [min(t, now) for t in progress["ad_views"]]
+    return views if views and now - max(views) < AD_COOLDOWN else []
 
 
 def ads_left():
-    """скільки ще переглядів можна зараз і через скільки сек звільниться наступний (коли не можна жодного)"""
+    """скільки ще переглядів можна зараз і через скільки сек закінчиться пауза (коли не можна жодного)"""
     now = time.time()
     views = ad_views(int(now))
-    return max(0, AD_LIMIT - len(views)), (min(views) + AD_WINDOW - now if views else 0.0)
+    return max(0, AD_LIMIT - len(views)), (max(views) + AD_COOLDOWN - now if views else 0.0)
 
 
 def watch_ad():
@@ -822,8 +824,10 @@ def ad_reward():
 
 
 def clock_text(sec):
-    """4:05:09 -- скільки годин, хвилин і секунд лишилось"""
+    """29:59 -- скільки хвилин і секунд лишилось (від години -- 1:05:09)"""
     sec = max(0, math.ceil(sec))
+    if sec < 3600:
+        return f"{sec // 60:02d}:{sec % 60:02d}"
     return f"{sec // 3600}:{sec // 60 % 60:02d}:{sec % 60:02d}"
 
 

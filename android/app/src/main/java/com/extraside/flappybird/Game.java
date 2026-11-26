@@ -173,11 +173,12 @@ final class Game {
 
     static final Box COINS_CHIP = new Box(10, 12, 128, 46);
 
-    // -- монети за рекламу: кнопка під лічильником монет. AD_LIMIT переглядів за AD_WINDOW, кожен перегляд
-    // -- «звільняється» через добу після себе; монети -- коли гравець додивився ролик (AdMob)
+    // -- монети за рекламу: кнопка під лічильником монет. AD_LIMIT переглядів поспіль, потім пауза AD_COOLDOWN --
+    // -- і знову AD_LIMIT (лічильник обнуляється, коли від останнього перегляду минуло AD_COOLDOWN);
+    // -- монети -- коли гравець додивився ролик (AdMob)
     static final int AD_REWARD = 5;
     static final int AD_LIMIT = 5;
-    static final long AD_WINDOW = 24 * 3600;      // -- сек
+    static final long AD_COOLDOWN = 30 * 60;      // -- сек
     static final Box AD_BTN = new Box(10, 64, 128, 50);
     static final int AD_PIP = 10, AD_PIP_GAP = 10;  // -- під кнопкою -- AD_LIMIT квадратиків: золоті -- скільки ще можна
     static final int AD_PIP_COLOR = Gfx.rgb(255, 196, 50), AD_PIP_SHINE = Gfx.rgb(255, 236, 150);
@@ -894,28 +895,26 @@ final class Game {
     }
 
     /**
-     * скільки ще переглядів можна зараз (старші за добу не рахуються). Якщо годинник перевели назад,
-     * перегляд з «майбутнього» рахується, ніби був щойно
+     * коли був останній перегляд поточної серії (сек), або -1 -- серії нема: від останнього перегляду
+     * минуло AD_COOLDOWN. Якщо годинник перевели назад, перегляд з «майбутнього» -- ніби щойно
      */
-    int adsLeft(long now) {
-        int n = 0;
+    private long adLast(long now) {
+        long last = -1;
         for (long t : progress.adViews) {
-            if (now - t < AD_WINDOW) {
-                n++;
-            }
+            last = Math.max(last, Math.min(t, now));
         }
-        return Math.max(0, AD_LIMIT - n);
+        return last >= 0 && now - last < AD_COOLDOWN ? last : -1;
     }
 
-    /** через скільки сек звільниться наступний перегляд */
-    private long adWait(long now) {
-        long first = Long.MAX_VALUE;
-        for (long t : progress.adViews) {
-            if (now - t < AD_WINDOW) {
-                first = Math.min(first, Math.min(t, now));
-            }
-        }
-        return first == Long.MAX_VALUE ? 0 : first + AD_WINDOW - now;
+    /** скільки ще переглядів можна зараз */
+    int adsLeft(long now) {
+        return adLast(now) < 0 ? AD_LIMIT : Math.max(0, AD_LIMIT - progress.adViews.size());
+    }
+
+    /** через скільки сек закінчиться пауза після серії переглядів */
+    long adWait(long now) {
+        long last = adLast(now);
+        return last < 0 ? 0 : last + AD_COOLDOWN - now;
     }
 
     /** кнопка «монети за рекламу»: ліміт вичерпано -- «повертайся пізніше»; ролик ще не завантажився -- «ще не готова» */
@@ -935,13 +934,11 @@ final class Game {
     /** ролик додивились: монети, перегляд записуємо (для ліміту) і одразу зберігаємо */
     private void adReward() {
         long now = now();
-        for (int i = progress.adViews.size() - 1; i >= 0; i--) {
-            long t = progress.adViews.get(i);
-            if (now - t >= AD_WINDOW) {
-                progress.adViews.remove(i);
-            } else if (t > now) {
-                progress.adViews.set(i, now);
-            }
+        if (adLast(now) < 0) {
+            progress.adViews.clear();     // -- пауза минула -- нова серія
+        }
+        for (int i = 0; i < progress.adViews.size(); i++) {
+            progress.adViews.set(i, Math.min(progress.adViews.get(i), now));
         }
         progress.adViews.add(now);
         progress.coins += AD_REWARD;
@@ -950,13 +947,14 @@ final class Game {
         adNoteTime = 0f;     // -- «ще не готова» від попереднього натискання вже не до речі
     }
 
-    /** 4:05:09 -- скільки годин, хвилин і секунд лишилось */
-    private String clock(long sec) {
+    /** 29:59 -- скільки хвилин і секунд лишилось (від години -- 1:05:09) */
+    String clock(long sec) {
         sec = Math.max(0, sec);
         if (sec != clockSec) {
             long m = sec / 60 % 60, s = sec % 60;
+            String ms = (m < 10 ? "0" : "") + m + (s < 10 ? ":0" : ":") + s;
             clockSec = sec;
-            clockText = (sec / 3600) + (m < 10 ? ":0" : ":") + m + (s < 10 ? ":0" : ":") + s;
+            clockText = sec < 3600 ? ms : (sec / 3600) + ":" + ms;
         }
         return clockText;
     }

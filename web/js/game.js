@@ -170,11 +170,12 @@ const EDIT_BACK_RECT = Box.midTop(MENU_BTN_W, MENU_BTN_H, WIDTH / 2, EDIT_PANEL.
 
 const COINS_CHIP = new Box(10, 12, 128, 46);
 
-// -- монети за рекламу: кнопка під лічильником монет. AD_LIMIT переглядів за AD_WINDOW, кожен перегляд
-// -- «звільняється» через добу після себе; монети -- коли гравець додивився ролик
+// -- монети за рекламу: кнопка під лічильником монет. AD_LIMIT переглядів поспіль, потім пауза AD_COOLDOWN
+// -- і знову AD_LIMIT (лічильник обнуляється, коли від останнього перегляду минуло AD_COOLDOWN);
+// -- монети -- коли гравець додивився ролик
 export const AD_REWARD = 5;
 export const AD_LIMIT = 5;
-export const AD_WINDOW = 24 * 3600;      // -- сек
+export const AD_COOLDOWN = 30 * 60;      // -- сек
 const AD_BTN = new Box(10, 64, 128, 50);
 const AD_PIP = 10, AD_PIP_GAP = 10;     // -- під кнопкою -- AD_LIMIT квадратиків: золоті -- скільки ще можна
 const AD_PIP_COLOR = rgb(255, 196, 50), AD_PIP_SHINE = rgb(255, 236, 150);
@@ -789,15 +790,24 @@ export class Game {
     }
 
     // -- монети за рекламу
-    /** скільки ще переглядів можна зараз (старші за добу не рахуються; «майбутні» -- ніби щойно) */
-    adsLeft(t) {
-        return Math.max(0, AD_LIMIT - this.progress.ad_views.filter((v) => t - v < AD_WINDOW).length);
+    /**
+     * перегляди поточної серії: серія скінчилась, коли від останнього перегляду минуло AD_COOLDOWN.
+     * Якщо годинник перевели назад, перегляд з «майбутнього» рахується, ніби був щойно
+     */
+    adViews(t) {
+        const views = this.progress.ad_views.map((v) => Math.min(v, t));
+        return views.length && t - Math.max(...views) < AD_COOLDOWN ? views : [];
     }
 
-    /** через скільки сек звільниться наступний перегляд */
+    /** скільки ще переглядів можна зараз */
+    adsLeft(t) {
+        return Math.max(0, AD_LIMIT - this.adViews(t).length);
+    }
+
+    /** через скільки сек закінчиться пауза (коли не можна жодного) */
     adWait(t) {
-        const views = this.progress.ad_views.filter((v) => t - v < AD_WINDOW).map((v) => Math.min(v, t));
-        return views.length ? Math.min(...views) + AD_WINDOW - t : 0;
+        const views = this.adViews(t);
+        return views.length ? Math.max(...views) + AD_COOLDOWN - t : 0;
     }
 
     /** кнопка «монети за рекламу»: ліміт -- «повертайся пізніше»; ролик ще не завантажився -- «ще не готова» */
@@ -817,19 +827,19 @@ export class Game {
     /** ролик додивились: монети, перегляд записуємо (для ліміту) і одразу зберігаємо */
     adReward() {
         const t = now();
-        this.progress.ad_views = this.progress.ad_views.filter((v) => t - v < AD_WINDOW).map((v) => Math.min(v, t));
-        this.progress.ad_views.push(t);
+        this.progress.ad_views = [...this.adViews(t), t];     // -- пауза минула -- нова серія
         this.progress.coins += AD_REWARD;
         this.store.saveProgress(this.progress);
         this.adRewardFx = true;
         this.adNoteTime = 0;     // -- «ще не готова» від попереднього натискання вже не до речі
     }
 
-    /** 4:05:09 -- скільки годин, хвилин і секунд лишилось */
+    /** 29:59 -- скільки хвилин і секунд лишилось (від години -- 1:05:09) */
     static clock(sec) {
         sec = Math.max(0, sec);
         const m = Math.floor(sec / 60) % 60, s = sec % 60;
-        return Math.floor(sec / 3600) + (m < 10 ? ':0' : ':') + m + (s < 10 ? ':0' : ':') + s;
+        const ms = (m < 10 ? '0' : '') + m + (s < 10 ? ':0' : ':') + s;
+        return sec < 3600 ? ms : Math.floor(sec / 3600) + ':' + ms;
     }
 
     /**
